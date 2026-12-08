@@ -16,7 +16,7 @@ namespace PrismaUI::Menus {
         void AdvanceMovie(float a_interval, std::uint32_t a_currentTime) override;
         void PostDisplay() override;
 
-        static void Focus();
+        static void Focus(bool pauseGame);
         static void Unfocus();
 
         static SKSE::stl::owner<RE::IMenu*> Creator();

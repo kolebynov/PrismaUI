@@ -37,13 +37,11 @@ namespace PrismaUI::ViewManager {
             });
         }
 
-        // Apply the native side-effects of focusing a Prisma view (control-map disable,
-        // FocusMenu open, optional pause, input capture). Caller already holds the target
-        // viewData and has cleared focus on any other focused views.
-        void ApplyFocusSideEffects(PrismaViewId viewId, const std::shared_ptr<PrismaView>& viewData, bool pauseGame) {
+        // Apply native focus effects. PrismaUIMenu owns the pause transition on the UI thread.
+        void ApplyFocusSideEffects(PrismaViewId viewId, bool pauseGame) {
             InputHandler::GetSingleton().EnableInputCapture(viewId);
 
-            Menus::PrismaUIMenu::Focus();
+            Menus::PrismaUIMenu::Focus(pauseGame);
             NotifyPlayerControlsMenuMode(RE::MenuModeChangeEvent::Mode::kDisplayed);
 
             if (auto* controlMap = RE::ControlMap::GetSingleton()) {
@@ -55,37 +53,20 @@ namespace PrismaUI::ViewManager {
                 controlMap->ToggleControls(RE::UserEvents::USER_EVENT_FLAG::kPOVSwitch, false, false);
                 controlMap->ToggleControls(RE::UserEvents::USER_EVENT_FLAG::kVATS, false, false);
             }
-
-            if (pauseGame) {
-                if (auto* ui = RE::UI::GetSingleton()) {
-                    ui->numPausesGame++;
-                    viewData->isPaused.store(true);
-                    logger::info("Focus: View [{}] paused the game.", viewId);
-                }
-            }
         }
 
-        // Apply the native side-effects of unfocusing: blur the iframe via CEF, restore
-        // controls, optionally close FocusMenu, drop the pause counter. closeFocusMenu==false
-        // is used when transferring focus between Prisma views so the focus surface stays open.
-        void ApplyUnfocusSideEffects(PrismaViewId viewId, const std::shared_ptr<PrismaView>& viewData) {
-            if (viewData->isPaused.load()) {
-                if (auto* ui = RE::UI::GetSingleton()) {
-                    if (ui->numPausesGame > 0) {
-                        ui->numPausesGame--;
-                    }
-                }
-                viewData->isPaused.store(false);
-                logger::info("Unfocus: View [{}] released the pause counter.", viewId);
-            }
-
+        // Keep the menu (and its pause state) across view-to-view focus transfers.
+        void ApplyUnfocusSideEffects(PrismaViewId viewId, const std::shared_ptr<PrismaView>& viewData,
+                                     bool transferFocus = false) {
             InputHandler::GetSingleton().DisableInputCapture(viewId);
             InputHandler::GetSingleton().ClearImeState(viewId);
 
             Cef::CefRuntime::GetSingleton().BlurShellView(viewId);
             viewData->isFocused.store(false);
 
-            Menus::PrismaUIMenu::Unfocus();
+            if (!transferFocus) {
+                Menus::PrismaUIMenu::Unfocus();
+            }
             NotifyPlayerControlsMenuMode(RE::MenuModeChangeEvent::Mode::kHidden);
 
             if (auto* controlMap = RE::ControlMap::GetSingleton()) {
@@ -242,8 +223,7 @@ namespace PrismaUI::ViewManager {
             return true;
         }
 
-        // Queue unfocus on every other currently-focused view. We pass closeFocusMenu=false
-        // so the focus surface stays open during transfer.
+        // Keep the pause transition on the shared menu when transferring focus to another view.
         std::vector<PrismaViewId> viewsToUnfocus;
         {
             auto viewsLock = views.Acquire();
@@ -258,13 +238,13 @@ namespace PrismaUI::ViewManager {
             auto vd = LookupView(idToUnfocus);
             if (!vd) continue;
             if (!vd->isFocused.load()) continue;
-            ApplyUnfocusSideEffects(idToUnfocus, vd);
+            ApplyUnfocusSideEffects(idToUnfocus, vd, true);
             logger::info("Focus: View [{}] unfocused (focus switching).", idToUnfocus);
         }
 
         viewData->isFocused.store(true);
         Cef::CefRuntime::GetSingleton().FocusShellView(viewId);
-        ApplyFocusSideEffects(viewId, viewData, pauseGame);
+        ApplyFocusSideEffects(viewId, pauseGame);
 
         logger::info("Focus: View [{}] (iframe={}) focused: pauseGame={}", viewId, viewData->iframeName, pauseGame);
 

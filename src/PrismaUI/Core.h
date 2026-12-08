@@ -31,7 +31,6 @@ namespace PrismaUI::Core {
         std::atomic<bool> iframeCreateRequested = false;
         std::atomic<bool> iframeReady = false;  // Set by CEF shell load callbacks (wired in Step 5/7).
         std::atomic<bool> destroyRequested = false;
-        std::atomic<bool> isPaused = false;
         int scrollingPixelSize = 28;
         int order = 0;
         std::function<void(PrismaViewId)> domReadyCallback;

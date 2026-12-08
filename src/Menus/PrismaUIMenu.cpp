@@ -16,6 +16,15 @@ namespace PrismaUI::Menus {
         constexpr std::string_view CURSOR_MENU_NAME = RE::CursorMenu::MENU_NAME;
         constexpr RE::UI_MESSAGE_TYPE MENU_FOCUS_EVENT = static_cast<RE::UI_MESSAGE_TYPE>(14);
         constexpr RE::UI_MESSAGE_TYPE MENU_UNFOCUS_EVENT = static_cast<RE::UI_MESSAGE_TYPE>(15);
+        constexpr RE::UI_MESSAGE_TYPE MENU_PAUSED_FOCUS_EVENT = static_cast<RE::UI_MESSAGE_TYPE>(16);
+
+        void SetMenuPausesGame(const RE::BSFixedString& menuName, bool pauses) {
+            // Skyrim's own pause transition updates the menu flag, counter and MenuModeChangeEvent.
+            // Incrementing the counter alone leaves the audio categories playing while the world is paused.
+            using Func = void (*)(RE::UI*, const RE::BSFixedString&, bool);
+            static const REL::Relocation<Func> setPausesGame{REL::RelocationID(79952, 82089)};
+            setPausesGame(RE::UI::GetSingleton(), menuName, pauses);
+        }
 
         bool AnyMenuUsesCursor() {
             auto ui = RE::UI::GetSingleton();
@@ -82,13 +91,17 @@ namespace PrismaUI::Menus {
 
         // Both transitions are edge-triggered: focus is handed between Prisma views without an unfocus in
         // between, and the pushed input context must stay balanced against the pop.
-        if (a_message.type == MENU_FOCUS_EVENT && !_isFocused) {
-            menuFlags.set(RE::UI_MENU_FLAGS::kModal, RE::UI_MENU_FLAGS::kUsesCursor);
-            inputContext = RE::UserEvents::INPUT_CONTEXT_ID::kMenuMode;
-            _isFocused = true;
-            SetMenuModeContext(true);
-            RequestVanillaCursor();
+        if (a_message.type == MENU_FOCUS_EVENT || a_message.type == MENU_PAUSED_FOCUS_EVENT) {
+            if (!_isFocused) {
+                menuFlags.set(RE::UI_MENU_FLAGS::kModal, RE::UI_MENU_FLAGS::kUsesCursor);
+                inputContext = RE::UserEvents::INPUT_CONTEXT_ID::kMenuMode;
+                _isFocused = true;
+                SetMenuModeContext(true);
+                RequestVanillaCursor();
+            }
+            SetMenuPausesGame(a_message.menu, a_message.type == MENU_PAUSED_FOCUS_EVENT);
         } else if (a_message.type == MENU_UNFOCUS_EVENT && _isFocused) {
+            SetMenuPausesGame(a_message.menu, false);
             // Clear kUsesCursor first so this menu is not counted as a cursor user by the release check.
             menuFlags.reset(RE::UI_MENU_FLAGS::kModal, RE::UI_MENU_FLAGS::kUsesCursor);
             inputContext = RE::UserEvents::INPUT_CONTEXT_ID::kNone;
@@ -111,7 +124,9 @@ namespace PrismaUI::Menus {
 
     void PrismaUIMenu::PostDisplay() { Renderer::GetSingleton().EndRender(); }
 
-    void PrismaUIMenu::Focus() { PostMenuMessage(MENU_NAME, MENU_FOCUS_EVENT); }
+    void PrismaUIMenu::Focus(bool pauseGame) {
+        PostMenuMessage(MENU_NAME, pauseGame ? MENU_PAUSED_FOCUS_EVENT : MENU_FOCUS_EVENT);
+    }
 
     void PrismaUIMenu::Unfocus() { PostMenuMessage(MENU_NAME, MENU_UNFOCUS_EVENT); }
 
