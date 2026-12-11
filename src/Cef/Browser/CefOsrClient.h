@@ -15,6 +15,7 @@
 #include "include/cef_load_handler.h"
 #include "include/cef_permission_handler.h"
 #include "include/cef_render_handler.h"
+#include "include/cef_request_handler.h"
 
 namespace PrismaUI::Cef {
     class CefOsrClient final : public CefClient,
@@ -23,7 +24,8 @@ namespace PrismaUI::Cef {
                                public CefLoadHandler,
                                public CefDisplayHandler,
                                public CefContextMenuHandler,
-                               public CefPermissionHandler {
+                               public CefPermissionHandler,
+                               public CefRequestHandler {
     public:
         CefOsrClient(uint32_t width, uint32_t height);
 
@@ -33,6 +35,7 @@ namespace PrismaUI::Cef {
         CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
         CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
         CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
+        CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
 
         bool HasBrowser() const;
         void SetSize(uint32_t width, uint32_t height);
@@ -74,6 +77,8 @@ namespace PrismaUI::Cef {
                          const CefString& errorText, const CefString& failedUrl) override;
         bool OnProcessMessageReceived(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                                       CefProcessId source_process, CefRefPtr<CefProcessMessage> message) override;
+        void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus status, int errorCode,
+                                       const CefString& errorString) override;
 
     private:
         void SignalCloseComplete();

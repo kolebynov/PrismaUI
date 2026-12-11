@@ -17,6 +17,27 @@
 #include "include/cef_process_message.h"
 #include "include/wrapper/cef_helpers.h"
 
+namespace {
+    const char* TerminationStatusName(cef_termination_status_t status) {
+        switch (status) {
+            case TS_ABNORMAL_TERMINATION:
+                return "abnormal termination";
+            case TS_PROCESS_WAS_KILLED:
+                return "killed";
+            case TS_PROCESS_CRASHED:
+                return "crashed";
+            case TS_PROCESS_OOM:
+                return "out of memory";
+            case TS_LAUNCH_FAILED:
+                return "launch failed";
+            case TS_INTEGRITY_FAILURE:
+                return "code integrity failure";
+            default:
+                return "unknown";
+        }
+    }
+}
+
 namespace PrismaUI::Cef {
     CefOsrClient::CefOsrClient(uint32_t width, uint32_t height)
         : width_(static_cast<int>(std::max<uint32_t>(1, width))),
@@ -304,6 +325,13 @@ namespace PrismaUI::Cef {
             failed, url);
         CefRuntime::GetSingleton().NotifyShellFrameLoadError(frameName, frameIdentifier, url,
                                                              static_cast<int>(errorCode), error, failed);
+    }
+
+    void CefOsrClient::OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus status, int errorCode,
+                                                 const CefString& errorString) {
+        logger::error("CEF render process for browser [{}] terminated: status={} ({}), error code={} (0x{:08X}), {}",
+                      browser ? browser->GetIdentifier() : -1, TerminationStatusName(status), static_cast<int>(status),
+                      errorCode, static_cast<uint32_t>(errorCode), errorString.ToString());
     }
 
     bool CefOsrClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> /*browser*/, CefRefPtr<CefFrame> frame,
